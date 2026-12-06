@@ -40,7 +40,7 @@ def main():
     def check(name, fn):
         try:
             passed, detail = fn()
-        except Exception as exc:  # table missing, warehouse error, ...
+        except Exception as exc:  # noqa: BLE001 - table missing, warehouse error, ...
             passed, detail = False, f"error: {exc}"
         results.append((name, passed, detail))
 
