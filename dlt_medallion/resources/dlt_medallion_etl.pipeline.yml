@@ -9,6 +9,9 @@ resources:
       serverless: true
       root_path: "../src/dlt_medallion_etl"
 
+      configuration:
+        source_path: ${var.source_path}
+
       libraries:
         - glob:
             include: ../src/dlt_medallion_etl/transformations/**

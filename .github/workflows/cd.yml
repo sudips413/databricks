@@ -1,0 +1,61 @@
+name: CD
+
+# dev branch -> dev target, main branch -> prod target
+on:
+  push:
+    branches: [dev, main]
+    paths:
+      - "dlt_medallion/**"
+      - ".github/workflows/cd.yml"
+  workflow_dispatch:
+
+# One deployment per branch at a time; never cancel a deploy midway
+concurrency:
+  group: cd-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TARGET: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}
+  # Resource key from `databricks bundle summary -t dev`
+  PIPELINE_KEY: dlt_medallion_etl
+  DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+  DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+
+jobs:
+  # Runs before the prod approval gate, so a bad catalog or schema fails early
+  preflight:
+    if: github.ref_name == 'main' || github.ref_name == 'dev'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dlt_medallion
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@main
+
+      # TEMPORARY: remove once auth works
+      - name: Check credentials are present
+        run: |
+          [ -n "$DATABRICKS_TOKEN" ] && echo "DATABRICKS_TOKEN is set" || echo "DATABRICKS_TOKEN is EMPTY"
+          [ -n "$DATABRICKS_HOST" ]  && echo "DATABRICKS_HOST is set"  || echo "DATABRICKS_HOST is EMPTY"
+
+      - name: Preflight (${{ env.TARGET }})
+        run: bash scripts/preflight.sh "$TARGET"
+
+  deploy:
+    needs: preflight
+    runs-on: ubuntu-latest
+    # Add required reviewers on the `prod` environment in GitHub settings
+    environment: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}
+    defaults:
+      run:
+        working-directory: dlt_medallion
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@main
+
+      - name: Deploy bundle
+        run: databricks bundle deploy -t "$TARGET"
+
+      - name: Run pipeline
+        run: databricks bundle run "$PIPELINE_KEY" -t "$TARGET"

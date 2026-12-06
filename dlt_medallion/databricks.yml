@@ -13,6 +13,8 @@ variables:
     description: The catalog to use
   schema:
     description: The schema to use
+  source_path:
+    description: Volume path Auto Loader reads raw JSON from
 
 targets:
   dev:
@@ -26,7 +28,8 @@ targets:
       host: https://dbc-1914f9de-2ef5.cloud.databricks.com
     variables:
       catalog: workspace
-      schema: ${workspace.current_user.short_name}
+      schema: dev
+      source_path: /Volumes/workspace/dev/raw/orders
   prod:
     mode: production
     workspace:
@@ -36,6 +39,7 @@ targets:
     variables:
       catalog: workspace
       schema: prod
+      source_path: /Volumes/workspace/prod/raw/orders
     permissions:
       - user_name: datanatureai@gmail.com
         level: CAN_MANAGE
