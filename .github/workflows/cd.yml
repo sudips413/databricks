@@ -29,14 +29,17 @@ jobs:
     defaults:
       run:
         working-directory: dlt_medallion
-    outputs:
-      catalog: ${{ steps.pf.outputs.catalog }}
-      schema: ${{ steps.pf.outputs.schema }}
     steps:
       - uses: actions/checkout@v4
       - uses: databricks/setup-cli@main
+
+      # TEMPORARY: remove once auth works
+      - name: Check credentials are present
+        run: |
+          [ -n "$DATABRICKS_TOKEN" ] && echo "DATABRICKS_TOKEN is set" || echo "DATABRICKS_TOKEN is EMPTY"
+          [ -n "$DATABRICKS_HOST" ]  && echo "DATABRICKS_HOST is set"  || echo "DATABRICKS_HOST is EMPTY"
+
       - name: Preflight (${{ env.TARGET }})
-        id: pf
         run: bash scripts/preflight.sh "$TARGET"
 
   deploy:
@@ -56,10 +59,3 @@ jobs:
 
       - name: Run pipeline
         run: databricks bundle run "$PIPELINE_KEY" -t "$TARGET"
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - run: pip install databricks-sdk
-
-     
