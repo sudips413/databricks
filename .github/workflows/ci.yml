@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [dev, main]
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install ruff
+      # F821: `spark` is injected by the pipeline runtime
+      - name: Lint
+        run: ruff check --ignore F821 dlt_medallion/src dlt_medallion/tests
+      - name: Syntax check
+        run: python -m compileall -q dlt_medallion/src dlt_medallion/tests
+      - name: No hardcoded environment names in pipeline code
+        run: |
+          if grep -rnE "(Volumes/|[\"'])(dev|uat|prod)[./]" dlt_medallion/src; then
+            echo "::error::Hardcoded dev/uat/prod name found. Use pipeline settings or variables."
+            exit 1
+          fi
+
+  validate:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [dev, prod]
+    defaults:
+      run:
+        working-directory: dlt_medallion
+    env:
+      DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@main
+      - name: Validate bundle (${{ matrix.target }})
+        run: databricks bundle validate -t ${{ matrix.target }}
+
+  # dev for PRs into dev, prod for PRs into main
+  preflight:
+    needs: [lint, validate]
+    # Secrets are not available to PRs from forks
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dlt_medallion
+    env:
+      DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@main
+      - name: Preflight (${{ github.base_ref == 'main' && 'prod' || 'dev' }})
+        run: bash scripts/preflight.sh "${{ github.base_ref == 'main' && 'prod' || 'dev' }}"
